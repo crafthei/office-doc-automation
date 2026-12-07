@@ -1,22 +1,60 @@
 ---
 name: office-doc-automation
-description: 在 Sandboxie 沙盒内自动化完成 Office 文档练习题：把 docx/xlsx/pptx 改成规则包要求的样子，改完在本地逐条断言，再交给练习平台检查。一套引擎层同时驱动 Microsoft Office 与 WPS Office，另有直接改 OOXML 的兜底路径。Use when a docx/xlsx/pptx exercise inside a Sandboxie box has to be completed programmatically, when a document looks right but the exercise platform reports an item unanswered, when deciding whether an edit needs the application at all, or when the same code has to work on both Office and WPS.
+description: 在 Sandboxie 沙盒内自动化完成 Office 文档训练题（exercise）：把 docx/xlsx/pptx 改成规则包要求的样子，改完在本地逐条断言，再交给练习平台检查。面向反复练手用的训练题，不用于有监考、成绩认定或资格效力的测评。一套引擎层同时驱动 Microsoft Office 与 WPS Office，另有直接改 OOXML 的兜底路径。Use when a docx/xlsx/pptx training exercise inside a Sandboxie box has to be completed without hand-repeating the same mechanical steps, when a document looks right but the exercise platform reports an item unanswered, when deciding whether an edit needs the application at all, or when the same code has to work on both Office and WPS.
 ---
 
-# 沙盒内 Office 练习题的自动化完成
+# 沙盒内 Office Exercise 的自动化完成
 
 ## 一句话
 
-**先把练习题的期望值变成可断言的 spec，再改文件，再自己验证，最后交给平台检查。**
+**先把训练题的期望值变成可断言的 spec，再改文件，再自己验证，最后交给平台检查。**
 
 顺序反过来的代价是：改一次、点一次平台检查、看一次结果，每次往返几分钟，
 而且失败信号只有"这一项 0 分"。
+
+## 用途边界
+
+这个仓库面向**训练题**：为了掌握操作而反复练的题。它省掉的是"同一套机械
+操作再手打一遍"，不是"理解题目要什么"。
+
+| | 训练题 | 测评 |
+|---|---|---|
+| 目的 | 学会怎么做 | 认定你会不会 |
+| 重复操作 | 是负担，可以自动化 | 是被测对象，不能代劳 |
+| 本仓库 | 适用 | **不适用** |
+
+判断标准一句话：**这道题的结果会被用来认定你的能力吗**——成绩、证书、录用、
+监考下的考核。是，就不要用。
+
+### 为什么这不算绕过
+
+自动化的前提是**先把要求写成 spec**，而写 spec 本身就是理解题目：
+
+- 题目说"跨列居中"，你得先知道规则包里带合并范围字段才是真合并；
+- 题目说"浅绿，着色 6"，你得先知道那是主题位而不是 RGB；
+- 这些判断写不出来，脚本就跑不对，报错还会指错方向。
+
+所以它要求理解，只是不必把理解的结果再用手打十遍。省下的是手指的时间，
+不是脑子。
+
+### 操作路径
+
+```
+手工做一遍           弄清题意、规则包字段、平台检查的口径
+把重复部分写成 spec   这一步就是理解的形式化
+本地断言自证         反向确认：我理解的和文件里的一致吗
+平台检查            最后确认
+同类题目复用         只改 spec，不重写脚本
+```
+
+真正沉淀下来的是"怎么把一段要求拆成可验证的断言"——这个能力比记住某个
+对话框在哪更有用，也更难被替代。
 
 ## 先做判断
 
 按顺序回答四个问题：
 
-1. **期望值从哪来？** 练习题的规则包，不是题目文字描述。题目说"标准色
+1. **期望值从哪来？** 训练题的规则包，不是题目文字描述。题目说"标准色
    浅蓝"，规则包给一个具体的八位色值；题目说"浅绿，着色 6"，规则包给主题位
    ``accent6``。按文字描述猜必错。
 2. **需要应用参与吗？** 只是改格式和值 → 直接改 OOXML，不起应用。
