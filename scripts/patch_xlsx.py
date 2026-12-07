@@ -28,7 +28,7 @@ missed, so each one is stated where it bites:
   reject it outright. Appending a space restores the intent and changes
   nothing visible.
 * A theme colour stays a theme reference. Converting ``accent6`` to RGB pins
-  one shade, and the checker may compare the theme slot, which resolves to
+  one shade, and the platform may compare the theme slot, which resolves to
   different RGB values under different colour schemes.
 
 Field meanings come from the field map, never from this file. The numbers
@@ -134,8 +134,8 @@ def _apply_align(ws, check: dict, fields: dict) -> list:
 
     if merge:
         cells = specmod.expand(str(merge))
-        # F18 means the checker expects one merged cell. Aligning without
-        # merging leaves them separate and the checker reports both the merge
+        # F18 means the platform expects one merged cell. Aligning without
+        # merging leaves them separate and the platform reports both the merge
         # list and the alignment as unanswered -- while the text on screen
         # looks perfectly centred.
         try:
@@ -156,7 +156,7 @@ def _apply_align(ws, check: dict, fields: dict) -> list:
     vertical = specmod.role(check, "valign", fields)
 
     # Set the whole span at once. Touching a single cell inside a merged
-    # block raises "cannot set HorizontalAlignment", and the checker reads
+    # block raises "cannot set HorizontalAlignment", and the platform reads
     # the merged anchor anyway.
     span = ("%s:%s" % (cells[0], cells[-1]) if len(cells) > 1 else cells[0])
     rng = ws.Range(span)

@@ -22,11 +22,11 @@ removed. That restraint is the whole point.
 Why not just use a high-level library:
 
 * ``openpyxl`` deletes ``xl/sharedStrings.xml`` on save and rewrites every
-  string as an inline one. The package goes from 11 parts to 10. A checker
-  that parses shared strings then reports every item as unanswered while the
-  file content is perfectly correct -- the single most expensive failure to
-  diagnose from the outside, because the evidence is a missing part, not a
-  wrong value.
+  string as an inline one. The package goes from 11 parts to 10. The
+  exercise platform parses shared strings, so it reports every item as
+  unanswered while the file content is perfectly correct -- the single most
+  expensive failure to diagnose from the outside, because the evidence is a
+  missing part, not a wrong value.
 * A library that rebuilds the package also reorders parts and rewrites
   relationship ids, which changes more of the file than the task asked for.
 
@@ -253,7 +253,7 @@ def main() -> int:
     if any(n.startswith("xl/") for n in names):
         print("\nsharedStrings present:", shared)
         if not shared:
-            print("  -> strings were inlined; a shared-string checker will "
+            print("  -> strings were inlined; the exercise platform will "
                   "report every item as unanswered")
     return 0
 

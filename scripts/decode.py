@@ -14,11 +14,11 @@
 # limitations under the License.
 """Decode a rule package into a spec.
 
-The checker's expected values ship inside the package. Reading them beats
-guessing from the task prose: the prose says "standard light blue" and the
-package says a specific eight-digit colour; the prose says "light green,
-tint 6" and the package names a theme slot such as ``accent6``. Only one of
-those survives a checker that compares theme slots.
+The exercise platform's expected values ship inside the package. Reading them
+beats guessing from the task text: the text says "standard light blue" and the
+package says a specific eight-digit colour; the text says "light green, tint
+6" and the package names a theme slot such as ``accent6``. Only one of those
+survives a comparison of theme slots.
 
 Two stages, kept separate on purpose:
 

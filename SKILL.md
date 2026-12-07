@@ -1,29 +1,30 @@
 ---
 name: office-doc-automation
-description: Edit docx/xlsx/pptx programmatically to a specification, with a local assertion pass before anything is submitted. One engine layer drives both Microsoft Office and WPS Office through COM, plus a direct-OOXML track for when neither is available. Use when documents must be modified to match checked expectations, when a document is correct but a checker reports it unanswered, when deciding whether a task needs an application at all, or when the same code has to work on both Office and WPS.
+description: 在 Sandboxie 沙盒内自动化完成 Office 文档练习题：把 docx/xlsx/pptx 改成规则包要求的样子，改完在本地逐条断言，再交给练习平台检查。一套引擎层同时驱动 Microsoft Office 与 WPS Office，另有直接改 OOXML 的兜底路径。Use when a docx/xlsx/pptx exercise inside a Sandboxie box has to be completed programmatically, when a document looks right but the exercise platform reports an item unanswered, when deciding whether an edit needs the application at all, or when the same code has to work on both Office and WPS.
 ---
 
-# 文档自动化
+# 沙盒内 Office 练习题的自动化完成
 
 ## 一句话
 
-**先把期望值变成可断言的 spec，再改文件，再自己验证。**
+**先把练习题的期望值变成可断言的 spec，再改文件，再自己验证，最后交给平台检查。**
 
-顺序反过来的代价是：改一次、交一次、看一次结果，每次往返几分钟，而且失败
-信号只有"这一项 0 分"。
+顺序反过来的代价是：改一次、点一次平台检查、看一次结果，每次往返几分钟，
+而且失败信号只有"这一项 0 分"。
 
 ## 先做判断
 
 按顺序回答四个问题：
 
-1. **期望值从哪来？** 规则包，不是任务描述。描述说"标准色浅蓝"，规则包给
-   一个具体的八位色值；描述说"浅绿，着色 6"，规则包给主题位 ``accent6``。
+1. **期望值从哪来？** 练习题的规则包，不是题目文字描述。题目说"标准色
+   浅蓝"，规则包给一个具体的八位色值；题目说"浅绿，着色 6"，规则包给主题位
+   ``accent6``。按文字描述猜必错。
 2. **需要应用参与吗？** 只是改格式和值 → 直接改 OOXML，不起应用。
    需要重算、需要应用原生语义 → 起 COM。
-3. **用哪个引擎？** 有 Microsoft Office 就用它，它是功能超集。只有 WPS 时
-   用 WPS，代价见下面的差异表。
-4. **怎么证明改对了？** 本地断言。下游校验是最后一道确认，不是发现问题的
-   手段。
+3. **用哪个引擎？** 盒内有 Microsoft Office 就用它，它是功能超集。只有 WPS
+   时用 WPS，代价见下面的差异表。
+4. **怎么证明做对了？** 本地断言。平台的检查是最后一道确认，不是发现问题
+   的手段。
 
 ## 三级手段
 
@@ -123,7 +124,7 @@ python scripts/patch_pptx.py spec.json "<DECK>"    --qid <QID>
 python scripts/verify.py spec.json "<FILE>" --qid <QID> --component excel
 ```
 
-全过再往下走。这一步把下游校验从"试错手段"降级为"最后一道确认"。
+全过再往下走。这一步把平台检查从"试错手段"降级为"最后一道确认"。
 
 ### 4. 只有需要时才起应用
 
@@ -135,18 +136,19 @@ python scripts/ooxml.py "<FILE>"    # 先看部件，确认 sharedStrings 在不
 
 ### 5. 收尾
 
-改前把原件复制到工作区。不在受管目录留脚本、日志、备份。最终提交由人确认。
+改前把原件复制到工作区。不在练习平台目录留脚本、日志、备份。点"提交"
+由人确认——检查可以重跑，提交不可逆。
 
 ## 硬规则
 
-1. **不要用会重写包结构的库保存交付文件。** ``openpyxl`` 保存会删掉
-   ``xl/sharedStrings.xml``（部件 11 → 10）并把字符串改成内联，检查器解析
+1. **不要用会重写包结构的库保存作答文件。** ``openpyxl`` 保存会删掉
+   ``xl/sharedStrings.xml``（部件 11 → 10）并把字符串改成内联，平台解析
    失败后每一项都报"无作答"，而文件内容是对的。判断方法：拆 zip 看部件表。
 2. **跨列居中 ≠ 合并居中。** 以规则包有无合并范围字段为准。只对齐不合并，
-   检查器会同时报"合并单元格列表"和"水平对齐"两项未作答，而屏幕上文字是
+   平台会同时报"合并单元格列表"和"水平对齐"两项未作答，而屏幕上文字是
    居中的。
 3. **主题色写主题引用，不反推 RGB。** 同一主题名在不同配色方案下解析出不同
-   色值，检查器比的是主题位。
+   色值，平台比的是主题位。
 4. **十六进制颜色与 base64 会互相误判。** 八位十六进制串同时是合法 base64，
    颜色和字体名可以字节完全相同，必须结合字段号判断。
 5. **COM 用晚绑定。** ``gencache.EnsureDispatch`` 生成的 Excel 存根签名有误，
@@ -164,7 +166,7 @@ python scripts/ooxml.py "<FILE>"    # 先看部件，确认 sharedStrings 在不
 11. **直接改 OOXML 时，属性命名空间两种格式相反。** xlsx 的属性不带命名空间
     （``val``），docx 的带（``w:val``）。搞反会生成 ``ns0:val``——XML 合法、
     能解析、Office 静默忽略。写盘前必须跑前缀断言。
-12. **不修改无关文件；不代替人做最终提交。**
+12. **不修改无关文件；不代替人点提交。**
 
 ## 资源
 

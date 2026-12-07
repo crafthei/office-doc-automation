@@ -12,12 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Verify a patched document against its spec, without any external checker.
+"""Verify a patched document against its spec, before the platform sees it.
 
 A spec already states every expected value, so the document can be read back
-and compared before anything is submitted. This turns the downstream check
-from a way of discovering bugs into a final confirmation: whatever runs next
-should be a confirmation, not a surprise.
+and compared before the exercise is handed to the platform. This turns the
+platform's check from a way of discovering bugs into a final confirmation:
+whatever runs next should be a confirmation, not a surprise.
 
 Two habits keep this honest.
 
