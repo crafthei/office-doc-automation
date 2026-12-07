@@ -13,9 +13,9 @@ old arrangement copied both, with a comment saying the copies are kept in
 step by the shared spec. That is not a mechanism: the day one copy gains a
 field, the verifier quietly checks the wrong thing and reports success.
 
-It reads fonts per run rather than per range. A range-level read returns an
-empty string when the runs inside it disagree, and the paragraph mark is one
-of those runs -- it carries its own font, inherited from the document
+It reads Word fonts per run rather than per range. A range-level read returns
+an empty string when the runs inside it disagree, and the paragraph mark is
+one of those runs -- it carries its own font, inherited from the document
 defaults when nobody set it. So a document where every visible run is correct
 still reads as "mixed" at range level. Word happens to tolerate that; WPS does
 not. Reading each run and accepting a match is the only answer that means the
@@ -32,25 +32,26 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import spec as specmod                                        # noqa: E402
 from engine import (                                          # noqa: E402
-    XL_ALIGN, XL_UNDERLINE, XL_VALIGN, document, hex_from_int,
+    WD_STYLE, XL_ALIGN, XL_UNDERLINE, XL_VALIGN, document, hex_from_int,
 )
 
 
-def _font_readback(ws, cells: list) -> list:
-    """Read the font from the first cell of the span."""
-    rng = ws.Range(cells[0])
-    return [rng.Font]
+# --------------------------------------------------------------------------
+# Excel
+# --------------------------------------------------------------------------
 
-
-def _check_font(ws, check: dict, fields: dict) -> list:
+def _xlsx_cells(check: dict, fields: dict) -> list:
     merge = specmod.role(check, "merge", fields)
     cells = (specmod.expand(str(merge)) if merge
              else [specmod.cell_of(check, fields)])
-    cells = [c for c in cells if c]
+    return [c for c in cells if c]
+
+
+def _xlsx_font(ws, check: dict, fields: dict) -> list:
+    cells = _xlsx_cells(check, fields)
     if not cells:
         return []
-
-    font = _font_readback(ws, cells)[0]
+    font = ws.Range(cells[0]).Font
     problems = []
 
     name = specmod.role(check, "font_name", fields)
@@ -81,19 +82,15 @@ def _check_font(ws, check: dict, fields: dict) -> list:
         got = hex_from_int(int(font.Color or 0))
         if got != want:
             problems.append("colour: want %s got %s" % (want, got))
-
     return problems
 
 
-def _check_align(ws, check: dict, fields: dict) -> list:
-    merge = specmod.role(check, "merge", fields)
-    cells = (specmod.expand(str(merge)) if merge
-             else [specmod.cell_of(check, fields)])
-    cells = [c for c in cells if c]
+def _xlsx_align(ws, check: dict, fields: dict) -> list:
+    cells = _xlsx_cells(check, fields)
     if not cells:
         return []
-
     problems = []
+    merge = specmod.role(check, "merge", fields)
     if merge and not ws.Range(str(merge)).MergeCells:
         problems.append("merge: want merged, got separate cells")
 
@@ -112,52 +109,224 @@ def _check_align(ws, check: dict, fields: dict) -> list:
     return problems
 
 
-def _check_number_format(ws, check: dict, fields: dict) -> list:
+def _xlsx_numfmt(ws, check: dict, fields: dict) -> list:
     cell = specmod.cell_of(check, fields)
     fmt = specmod.role(check, "number_format", fields)
     if not cell or not fmt:
         return []
     want = str(fmt)
-    # A trailing underscore needs its pad character, and the engine reports
-    # the repaired form, so compare on the repaired form too.
     if want.endswith("_") and not want.endswith("__"):
         want = want + " "
     got = ws.Range(cell).NumberFormat
-    if got != want:
-        return ["numfmt: want %r got %r" % (want, got)]
-    return []
+    return [] if got == want else ["numfmt: want %r got %r" % (want, got)]
 
 
-CHECKS = {
-    "FONT": _check_font,
-    "ALIGN": _check_align,
-    "NUMFMT": _check_number_format,
-}
+XLSX_CHECKS = {"FONT": _xlsx_font, "ALIGN": _xlsx_align,
+               "NUMFMT": _xlsx_numfmt}
 
 
-def check_one(ws, check: dict, fields: dict) -> list:
-    kind = str(specmod.role(check, "kind", fields) or "").upper()
-    handler = CHECKS.get(kind)
-    return handler(ws, check, fields) if handler else []
+# --------------------------------------------------------------------------
+# Word
+# --------------------------------------------------------------------------
+
+def _wd_open_style(doc, name: str):
+    index = WD_STYLE.get(str(name).strip().lower())
+    if index is not None:
+        try:
+            return doc.Styles(index)
+        except Exception:              # noqa: BLE001
+            pass
+    return doc.Styles(str(name))
 
 
-def verify(path: str, paper: dict, fields: dict = None, engine: str = "auto",
-           app=None) -> dict:
-    fields = fields or specmod.DEFAULT_FIELDS["excel"]
+def _wd_font_values(font) -> dict:
+    return {
+        "font_name": font.NameFarEast,
+        "font_size": float(font.Size),
+        "color": hex_from_int(int(font.Color or 0)),
+        "bold": bool(font.Bold) if font.Bold != 9999999 else None,
+        "italic": bool(font.Italic) if font.Italic != 9999999 else None,
+    }
+
+
+def _wd_compare(want: dict, got: dict) -> list:
+    problems = []
+    if want.get("font_name") and got["font_name"] != str(want["font_name"]):
+        problems.append("font: want %r got %r"
+                        % (want["font_name"], got["font_name"]))
+    if want.get("font_size") is not None:
+        if abs(got["font_size"] - float(want["font_size"])) > 0.01:
+            problems.append("size: want %spt got %spt"
+                            % (want["font_size"], got["font_size"]))
+    if want.get("color") and len(str(want["color"])) >= 6:
+        if got["color"] != str(want["color"]).upper()[-6:]:
+            problems.append("colour: want %s got %s"
+                            % (str(want["color"]).upper()[-6:], got["color"]))
+    if want.get("bold") and got["bold"] is False:
+        problems.append("bold: want True got False")
+    if want.get("italic") and got["italic"] is False:
+        problems.append("italic: want True got False")
+    return problems
+
+
+def _wd_wanted(check: dict, fields: dict) -> dict:
+    size = specmod.role(check, "font_size", fields)
+    return {
+        "font_name": specmod.role(check, "font_name", fields),
+        "font_size": float(size) / 2.0 if size else None,
+        "color": specmod.role(check, "color", fields),
+        "bold": specmod.truthy(specmod.role(check, "bold", fields)),
+        "italic": specmod.truthy(specmod.role(check, "italic", fields)),
+    }
+
+
+def _docx_style_font(doc, check: dict, fields: dict) -> list:
+    style = specmod.role(check, "style_name", fields)
+    if not style:
+        return []
+    try:
+        target = _wd_open_style(doc, str(style))
+    except Exception as exc:           # noqa: BLE001
+        return ["style %s unreachable (%s)" % (style, str(exc)[:40])]
+    return _wd_compare(_wd_wanted(check, fields),
+                       _wd_font_values(target.Font))
+
+
+def _docx_paragraph_font(doc, check: dict, fields: dict) -> list:
+    """Read each run, and pass if any of them carries the wanted values.
+
+    A range-level read collapses to empty when the runs disagree, and the
+    paragraph mark is always one of them. Reading runs is the only form that
+    answers the same question on both engines.
+    """
+    fragment = specmod.role(check, "object", fields)
+    if not fragment:
+        return []
+    want = _wd_wanted(check, fields)
+
+    for i in range(1, doc.Paragraphs.Count + 1):
+        paragraph = doc.Paragraphs(i)
+        if str(fragment) not in paragraph.Range.Text:
+            continue
+        runs = paragraph.Range.Runs
+        if not runs.Count:
+            return ["paragraph found but has no runs"]
+        collected = []
+        for r in range(1, runs.Count + 1):
+            problems = _wd_compare(want, _wd_font_values(runs(r).Font))
+            if not problems:
+                return []
+            collected.append(problems)
+        # Report the first run's mismatches: they are representative, and
+        # dumping every run turns one failure into thirty lines of noise.
+        return collected[0]
+    return ["paragraph %r not found" % fragment]
+
+
+DOCX_CHECKS = {"rPr": _docx_style_font, "fmt": _docx_paragraph_font}
+
+
+# --------------------------------------------------------------------------
+# PowerPoint
+# --------------------------------------------------------------------------
+
+def _ppt_find_shape(slide, check: dict, fields: dict):
+    fragment = specmod.role(check, "text", fields)
+    if fragment:
+        for i in range(1, slide.Shapes.Count + 1):
+            shape = slide.Shapes(i)
+            try:
+                if (shape.HasTextFrame
+                        and str(fragment) in shape.TextFrame.TextRange.Text):
+                    return shape
+            except Exception:          # noqa: BLE001
+                continue
+    index = specmod.role(check, "shape", fields)
+    if index is not None:
+        try:
+            return slide.Shapes(int(index))
+        except Exception:              # noqa: BLE001
+            return None
+    return None
+
+
+def _pptx_font(pres, check: dict, fields: dict) -> list:
+    index = specmod.role(check, "slide", fields)
+    try:
+        slide = pres.Slides(int(index)) if index is not None else pres.Slides(1)
+    except Exception:                  # noqa: BLE001
+        slide = pres.Slides(1)
+
+    shape = _ppt_find_shape(slide, check, fields)
+    if shape is None:
+        return ["shape not found"]
+    try:
+        font = shape.TextFrame.TextRange.Font
+    except Exception:                  # noqa: BLE001
+        return ["shape has no text"]
+
+    problems = []
+    name = specmod.role(check, "font_name", fields)
+    if name and font.NameFarEast != str(name):
+        problems.append("font: want %r got %r" % (name, font.NameFarEast))
+
+    size = specmod.role(check, "font_size", fields)
+    if size and abs(float(font.Size) - float(size)) > 0.01:
+        problems.append("size: want %spt got %spt" % (size, font.Size))
+
+    colour = specmod.role(check, "color", fields)
+    if colour and len(str(colour)) >= 6:
+        got = hex_from_int(int(font.Color.RGB))
+        want = str(colour).upper()[-6:]
+        if got != want:
+            problems.append("colour: want %s got %s" % (want, got))
+
+    if specmod.truthy(specmod.role(check, "bold", fields)) and not font.Bold:
+        problems.append("bold: want True got False")
+
+    if specmod.truthy(specmod.role(check, "italic", fields)) and not font.Italic:
+        problems.append("italic: want True got False")
+    return problems
+
+
+PPTX_CHECKS = {"FONT": _pptx_font}
+
+
+# --------------------------------------------------------------------------
+# Dispatch
+# --------------------------------------------------------------------------
+
+COMPONENT_CHECKS = {"excel": XLSX_CHECKS, "word": DOCX_CHECKS,
+                    "ppt": PPTX_CHECKS}
+
+
+def verify(path: str, paper: dict, component: str = "excel",
+           fields: dict = None, engine: str = "auto", app=None) -> dict:
+    fields = fields or specmod.DEFAULT_FIELDS[component]
+    handlers = COMPONENT_CHECKS[component]
     problems = []
     checked = 0
 
-    def run(wb):
+    def run(doc):
         nonlocal checked
         for check in paper.get("checks", []):
-            sheet = (specmod.role(check, "sheet", fields)
-                     or wb.Worksheets(1).Name)
-            try:
-                ws = wb.Worksheets(str(sheet))
-            except Exception:          # noqa: BLE001
-                ws = wb.Worksheets(1)
-            bad = check_one(ws, check, fields)
+            handler = handlers.get(
+                str(specmod.role(check, "kind", fields) or "").upper())
+            if handler is None:
+                # A kind with no reader cannot be asserted; count it as
+                # unchecked rather than silently passing it.
+                continue
             checked += 1
+            if component == "excel":
+                sheet = (specmod.role(check, "sheet", fields)
+                         or doc.Worksheets(1).Name)
+                try:
+                    target = doc.Worksheets(str(sheet))
+                except Exception:      # noqa: BLE001
+                    target = doc.Worksheets(1)
+            else:
+                target = doc
+            bad = handler(target, check, fields)
             if bad:
                 problems.append({
                     "index": check.get("index"),
@@ -165,8 +334,9 @@ def verify(path: str, paper: dict, fields: dict = None, engine: str = "auto",
                     "problems": bad,
                 })
 
-    with document("excel", path, engine=engine, app=app, readonly=True) as wb:
-        run(wb)
+    with document(component, path, engine=engine, app=app,
+                  readonly=True) as doc:
+        run(doc)
 
     return {"path": path, "qid": paper.get("qid"), "checked": checked,
             "failed": len(problems), "problems": problems}
@@ -180,8 +350,10 @@ def main() -> int:
 
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("spec")
-    ap.add_argument("workbook")
+    ap.add_argument("document")
     ap.add_argument("--qid", required=True)
+    ap.add_argument("--component", default="excel",
+                    choices=("excel", "word", "ppt"))
     ap.add_argument("--field-map")
     ap.add_argument("--engine", default="auto", choices=("auto", "ms", "wps"))
     ap.add_argument("--json", action="store_true")
@@ -194,8 +366,9 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 1
 
-    fields = specmod.field_map("excel", args.field_map)
-    result = verify(args.workbook, paper, fields, engine=args.engine)
+    fields = specmod.field_map(args.component, args.field_map)
+    result = verify(args.document, paper, args.component, fields,
+                    engine=args.engine)
 
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

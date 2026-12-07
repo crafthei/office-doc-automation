@@ -128,7 +128,8 @@ def main() -> int:
               "%d checks touched" % len(result["applied"]))
 
         print("verify:")
-        report = verify.verify(book, paper, fields, engine=args.engine)
+        report = verify.verify(book, paper, "excel", fields,
+                               engine=args.engine)
         check("every check passes", report["failed"] == 0,
               "%d checked, %d failed"
               % (report["checked"], report["failed"]))
@@ -157,7 +158,8 @@ def main() -> int:
             with document("excel", book, app=app,
                           kind=identify(app)["engine"]) as wb:
                 wb.Worksheets(1).Range("A1").Font.Size = 9
-        broken = verify.verify(book, paper, fields, engine=args.engine)
+        broken = verify.verify(book, paper, "excel", fields,
+                               engine=args.engine)
         caught = any("size" in msg for p in broken["problems"]
                      for msg in p["problems"])
         check("verifier catches a wrong value", caught,
