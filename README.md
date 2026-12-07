@@ -108,7 +108,7 @@ python scripts/verify.py spec.json "<FILE>" --qid <QID> --component excel
 若文档在 Sandboxie 盒内、而 WPS 只在盒内注册，宿主 ``Dispatch` 会报"无效的
 类字符串"。这不是权限问题，是注册位置问题——需要把执行送进盒内。
 
-那件事属于另一层，见 [`sandbox-passthrough`](<LINK>)。两者正交配合：
+那件事属于另一层，见 [`sandbox-passthrough`](../sandbox-passthrough/)。两者正交配合：
 
 ```
 定位真实路径（sandbox-passthrough）
