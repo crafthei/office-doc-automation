@@ -140,3 +140,9 @@ python scripts/selftest_ooxml.py    # 直接改包轨：改 → 查结构 → �
 ```
 
 两个都应以 ``FAIL 0`` 结束。它们都不依赖任何预置文件。
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Copyright 2026 The office-doc-automation Authors.
