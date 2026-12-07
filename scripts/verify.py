@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify a patched document against its spec, without the platform.
+"""Verify a patched document against its spec, without any external checker.
 
 A spec already states every expected value, so the document can be read back
-and compared before anything is submitted. This turns the platform's precheck
-from a way of discovering bugs into a final confirmation: you arrive at the
-button already knowing the answer.
+and compared before anything is submitted. This turns the downstream check
+from a way of discovering bugs into a final confirmation: whatever runs next
+should be a confirmation, not a surprise.
 
 Two habits keep this honest.
 

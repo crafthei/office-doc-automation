@@ -3,9 +3,9 @@
 
 The checker's expected values ship inside the package. Reading them beats
 guessing from the task prose: the prose says "standard light blue" and the
-package says ``AABBCCDD``; the prose says "light green, tint 6" and the
-package says ``theme="accent6"``. Only one of those survives a checker that
-compares theme slots.
+package says a specific eight-digit colour; the prose says "light green,
+tint 6" and the package names a theme slot such as ``accent6``. Only one of
+those survives a checker that compares theme slots.
 
 Two stages, kept separate on purpose:
 
@@ -16,7 +16,9 @@ Nothing here assumes what a field means. ``--field-map`` supplies names and
 the output stays faithful either way.
 
 The default layout is a CAB archive holding ``dat/<QID>/paper/opde.xml``,
-one ``<Item>`` per checked cell. Pass `--paper-glob` for other layouts.
+one ``<Item>`` per checked cell. A directory is accepted too, and is searched
+for ``opde.xml`` at any depth, so an already-unpacked package works without
+7-Zip being installed.
 """
 from __future__ import annotations
 
@@ -40,8 +42,9 @@ SEVEN_CANDIDATES = [
 ]
 
 # Fields whose value is a hex colour rather than base64 text. Content alone
-# cannot decide: 0123456a is a valid 8-digit colour *and* the base64 for a
-# font name, so the field number has to disambiguate.
+# cannot decide: an eight-digit hex string is also valid base64, so a font
+# name and a colour can be byte-identical. The field number has to
+# disambiguate.
 COLOR_FIELDS = {"F14", "F36"}
 
 NULL_VALUES = {"", "-1", "FALSE", "NONE", "NULL", "-"}
